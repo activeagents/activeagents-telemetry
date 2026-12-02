@@ -6,6 +6,7 @@ require_relative "telemetry/version"
 require_relative "telemetry/configuration"
 require_relative "telemetry/span"
 require_relative "telemetry/trace"
+require_relative "telemetry/otlp"
 require_relative "telemetry/reporter"
 require_relative "telemetry/batching_reporter"
 

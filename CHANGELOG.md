@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- OpenTelemetry (OTLP) support in the core gem, in both directions.
+- `ActiveAgents::Telemetry::OTLP.decode(body, content_type:, content_encoding:)`
+  reads an OTLP/HTTP trace export, protobuf or JSON, gzipped or not, and
+  returns traces in the native wire format. It is what lets a dashboard's
+  ingest endpoint accept traces from any OpenTelemetry SDK. Spans are read by
+  the OpenTelemetry GenAI semantic conventions (`gen_ai.*`); the attribute
+  names older instrumentations and OpenInference use are accepted too. Each
+  span keeps the attributes it arrived with and gains the ones the dashboard
+  reads (`llm.model`, `tool.name`, ...). Spans that are not GenAI spans are
+  dropped unless `gen_ai_only: false` is passed.
+- `ActiveAgents::Telemetry::OTLP::Assembler.merge(trace, spans)` adds spans
+  that arrived in a later request to a stored trace. An OpenTelemetry
+  exporter sends spans as they end, so one trace arrives over several
+  requests, children first.
+- `config.protocol = :otlp` delivers traces as OTLP/HTTP JSON instead of the
+  native envelope, so an app can report to any OpenTelemetry collector or
+  vendor. `config.headers` adds request headers for collectors that
+  authenticate with something other than a Bearer token. With this protocol
+  an `api_key` is only required for the hosted platform's endpoint.
+- The protobuf reader is written in Ruby against the (stable) OTLP trace
+  proto, so the gem still has no dependencies. The decoder is tested against
+  request bodies captured from the OpenTelemetry Python SDK.
+
+Not covered: OTLP over gRPC, and OTLP metrics and logs.
+
+The RubyLLM adapter is republished at 0.4.0 with no changes, so the two gems
+stay on one version.
+
 ## [0.3.2] - 2026-09-22
 
 ### Added

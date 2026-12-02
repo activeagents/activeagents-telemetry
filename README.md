@@ -54,6 +54,52 @@ Prompts, completions, and tool arguments/results are sent only when
 `capture_bodies` is enabled (off by default). Error messages are truncated and
 backtraces are never transmitted.
 
+## OpenTelemetry
+
+The core gem speaks OTLP, OpenTelemetry's wire protocol, over HTTP.
+
+**Sending to a collector.** To report to an OpenTelemetry collector or a
+vendor that takes OTLP, instead of an ActiveAgent dashboard:
+
+```ruby
+ActiveAgents::Telemetry.configure do |config|
+  config.protocol = :otlp
+  config.endpoint = "http://localhost:4318/v1/traces"
+  config.headers  = { "x-honeycomb-team" => ENV["HONEYCOMB_API_KEY"] } # if the collector needs one
+end
+```
+
+Spans are named and attributed by the
+[GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai)
+(`chat gpt-4o`, `gen_ai.usage.input_tokens`, ...), with the native attributes
+kept beside them. The body is OTLP/JSON.
+
+**Receiving from any OpenTelemetry SDK.** An ActiveAgent dashboard
+(actionagent 1.10 or later, and the hosted platform) accepts OTLP at its
+trace endpoint, so an app in any language reports to it with its usual
+OpenTelemetry exporter and no ActiveAgents gem:
+
+```bash
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://api.activeagents.ai/v1/traces
+OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer $ACTIVEAGENTS_API_KEY"
+```
+
+The decoding behind that endpoint is `ActiveAgents::Telemetry::OTLP.decode`,
+which any Rack app can call:
+
+```ruby
+result = ActiveAgents::Telemetry::OTLP.decode(
+  request.body.read,
+  content_type: request.content_type,          # application/x-protobuf or application/json
+  content_encoding: request.get_header("HTTP_CONTENT_ENCODING")
+)
+result.traces # => traces in the native wire format
+```
+
+Only GenAI spans are kept by default: an app usually exports every span it
+records, and a trace with no model call in it is dropped. OTLP over gRPC is
+not supported; use the exporter's `http/protobuf` or `http/json` protocol.
+
 ## Self-hosting
 
 Point the endpoint at your mounted dashboard — same gems, same wire format.
