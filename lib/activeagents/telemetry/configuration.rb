@@ -34,7 +34,8 @@ module ActiveAgents
                     :resource_attributes, :logger, :timeout, :open_timeout,
                     :async, :sample_rate, :error_message_limit,
                     :enabled, :batch_size, :flush_interval,
-                    :capture_bodies, :redact_attributes, :local_store
+                    :capture_bodies, :redact_attributes, :local_store,
+                    :protocol, :headers
 
       def initialize
         @enabled = true
@@ -54,13 +55,32 @@ module ActiveAgents
         @capture_bodies = false
         @redact_attributes = DEFAULT_REDACT_ATTRIBUTES.dup
         @local_store = nil
+        @protocol = :native
+        @headers = {}
+      end
+
+      # Whether traces are delivered as OTLP/HTTP JSON (`protocol = :otlp`)
+      # instead of the native envelope. Point `endpoint` at the collector's
+      # traces URL (for a local collector, "http://localhost:4318/v1/traces")
+      # and put whatever the collector authenticates with in `headers`; an
+      # `api_key`, when set, is still sent as a Bearer token.
+      def otlp?
+        protocol.to_s == "otlp"
       end
 
       # Traces are only sent when there is somewhere to send them: an endpoint
       # plus something to authenticate with, or a local store that bypasses
       # HTTP entirely.
       def configured?
-        local_store? || (!endpoint.to_s.empty? && !api_key.to_s.empty?)
+        return true if local_store?
+        return false if endpoint.to_s.empty?
+
+        # A collector is often unauthenticated (a sidecar) or authenticated
+        # by a vendor header, so OTLP delivery to one does not require an
+        # api_key. The hosted platform always does.
+        return true if otlp? && endpoint != DEFAULT_ENDPOINT
+
+        !api_key.to_s.empty?
       end
 
       # An explicit kill-switch over and above configured?. Defaults to true —
@@ -130,6 +150,8 @@ module ActiveAgents
         {
           enabled: enabled,
           endpoint: endpoint,
+          protocol: protocol.to_s,
+          headers: (headers || {}).transform_values { "[REDACTED]" },
           api_key: api_key ? "[REDACTED]" : nil,
           service_name: resolved_service_name,
           environment: resolved_environment,

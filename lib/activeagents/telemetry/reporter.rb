@@ -140,11 +140,12 @@ module ActiveAgents
 
         request = Net::HTTP::Post.new(uri.request_uri)
         request["Content-Type"] = "application/json"
-        request["Authorization"] = "Bearer #{configuration.api_key}"
+        request["Authorization"] = "Bearer #{configuration.api_key}" unless configuration.api_key.to_s.empty?
         request["User-Agent"] = "#{@sdk_name}/#{@sdk_version} Ruby/#{RUBY_VERSION}"
         request["X-Service-Name"] = configuration.resolved_service_name.to_s
         request["X-Environment"] = configuration.resolved_environment.to_s
-        request.body = JSON.generate(body)
+        (configuration.headers || {}).each { |name, value| request[name.to_s] = value.to_s }
+        request.body = JSON.generate(configuration.otlp? ? OTLP.encode(body["traces"], sdk: body["sdk"]) : body)
 
         response = http.request(request)
         log("ingest rejected traces: #{response.code} #{response.message}") unless response.is_a?(Net::HTTPSuccess)
